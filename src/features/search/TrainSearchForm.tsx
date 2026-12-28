@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { QUOTA_OPTIONS, TRAVEL_CLASS_OPTIONS } from "@/data/searchOptions";
 import { findStationByCode, formatStationLabel } from "@/data/stations";
 import {
@@ -10,6 +10,7 @@ import {
   formatDisplayDate,
   getMaxBookingIsoDate,
   getTodayIsoDate,
+  isValidIsoDate,
   validateTrainSearch,
 } from "@/lib/searchParams";
 import type {
@@ -26,25 +27,49 @@ const DEFAULT_TO = findStationByCode("MMCT")!;
 
 export function TrainSearchForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
 
-  const [fromCode, setFromCode] = useState<string | null>(DEFAULT_FROM.code);
-  const [fromText, setFromText] = useState<string>(formatStationLabel(DEFAULT_FROM));
+  const initialFromStation =
+    findStationByCode(searchParams.get("from")) ?? DEFAULT_FROM;
+  const initialToStation =
+    findStationByCode(searchParams.get("to")) ?? DEFAULT_TO;
 
-  const [toCode, setToCode] = useState<string | null>(DEFAULT_TO.code);
-  const [toText, setToText] = useState<string>(formatStationLabel(DEFAULT_TO));
+  const [fromCode, setFromCode] = useState<string | null>(initialFromStation.code);
+  const [fromText, setFromText] = useState<string>(
+    formatStationLabel(initialFromStation)
+  );
+
+  const [toCode, setToCode] = useState<string | null>(initialToStation.code);
+  const [toText, setToText] = useState<string>(
+    formatStationLabel(initialToStation)
+  );
 
   const [minDate] = useState<string>(() => getTodayIsoDate(new Date()));
   const [maxDate] = useState<string>(() => getMaxBookingIsoDate(new Date()));
-  const [date, setDate] = useState<string>(() => getTodayIsoDate(new Date()));
-
-  const [travelClass, setTravelClass] = useState<TravelClassCode>("ALL");
-  const [quota, setQuota] = useState<QuotaCode>("GENERAL");
-  const [preferences, setPreferences] = useState<SearchPreferences>({
-    pwdConcession: false,
-    flexibleDate: false,
-    availableBerth: false,
-    railwayPassConcession: false,
+  const [date, setDate] = useState<string>(() => {
+    const paramDate = searchParams.get("date");
+    if (paramDate && isValidIsoDate(paramDate)) return paramDate;
+    return getTodayIsoDate(new Date());
   });
+
+  const [travelClass, setTravelClass] = useState<TravelClassCode>(() => {
+    const paramClass = searchParams.get("class")?.toUpperCase();
+    return TRAVEL_CLASS_OPTIONS.some((c) => c.code === paramClass)
+      ? (paramClass as TravelClassCode)
+      : "ALL";
+  });
+  const [quota, setQuota] = useState<QuotaCode>(() => {
+    const paramQuota = searchParams.get("quota")?.toUpperCase();
+    return QUOTA_OPTIONS.some((q) => q.code === paramQuota)
+      ? (paramQuota as QuotaCode)
+      : "GENERAL";
+  });
+  const [preferences, setPreferences] = useState<SearchPreferences>(() => ({
+    pwdConcession: searchParams.get("pwd") === "1",
+    flexibleDate: searchParams.get("flex") === "1",
+    availableBerth: searchParams.get("berth") === "1",
+    railwayPassConcession: searchParams.get("pass") === "1",
+  }));
 
   const [errors, setErrors] = useState<SearchValidationErrors>({});
 
