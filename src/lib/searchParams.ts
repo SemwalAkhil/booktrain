@@ -17,11 +17,11 @@ export function toIsoDate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-export function getTodayIsoDate(now: Date = new Date()): string {
+export function getTodayIsoDate(now: Date): string {
   return toIsoDate(now);
 }
 
-export function getMaxBookingIsoDate(now: Date = new Date()): string {
+export function getMaxBookingIsoDate(now: Date): string {
   const max = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   max.setDate(max.getDate() + DEMO_ADVANCE_RESERVATION_DAYS);
   return toIsoDate(max);
@@ -52,8 +52,8 @@ export function validateTrainSearch(
     toText: string;
     date: string;
   },
-  todayIso: string = getTodayIsoDate(),
-  maxIso: string = getMaxBookingIsoDate()
+  todayIso: string,
+  maxIso: string
 ): SearchValidationErrors {
   const errors: SearchValidationErrors = {};
 
@@ -124,7 +124,9 @@ function getSingleParam(
 }
 
 export function parseTrainSearchParams(
-  raw: Record<string, string | string[] | undefined>
+  raw: Record<string, string | string[] | undefined>,
+  todayIso: string,
+  maxIso: string
 ): ParsedSearchParams {
   const fromRaw = getSingleParam(raw, "from")?.trim().toUpperCase();
   const toRaw = getSingleParam(raw, "to")?.trim().toUpperCase();
@@ -148,13 +150,17 @@ export function parseTrainSearchParams(
 
   const hasAnyParam = Boolean(fromRaw || toRaw || dateRaw || classRaw || quotaRaw);
   const errors = hasAnyParam
-    ? validateTrainSearch({
-        fromCode: fromRaw ?? null,
-        fromText: fromRaw ?? "",
-        toCode: toRaw ?? null,
-        toText: toRaw ?? "",
-        date: dateRaw ?? "",
-      })
+    ? validateTrainSearch(
+        {
+          fromCode: fromRaw ?? null,
+          fromText: fromRaw ?? "",
+          toCode: toRaw ?? null,
+          toText: toRaw ?? "",
+          date: dateRaw ?? "",
+        },
+        todayIso,
+        maxIso
+      )
     : {};
 
   return {

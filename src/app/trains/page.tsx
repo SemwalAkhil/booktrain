@@ -1,8 +1,14 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { TRAVEL_CLASS_OPTIONS } from "@/data/searchOptions";
 import { findStationByCode, formatStationLabel } from "@/data/stations";
-import { formatDisplayDate, parseTrainSearchParams } from "@/lib/searchParams";
+import {
+  formatDisplayDate,
+  getMaxBookingIsoDate,
+  getTodayIsoDate,
+  parseTrainSearchParams,
+} from "@/lib/searchParams";
 import { BOOKING_STEPS } from "@/lib/constants";
 
 interface TrainsPageProps {
@@ -11,7 +17,13 @@ interface TrainsPageProps {
 
 async function TrainsSearchSummary({ searchParams }: TrainsPageProps) {
   const raw = await searchParams;
-  const parsed = parseTrainSearchParams(raw);
+  await connection();
+  const now = new Date();
+  const parsed = parseTrainSearchParams(
+    raw,
+    getTodayIsoDate(now),
+    getMaxBookingIsoDate(now)
+  );
 
   const fromStation = findStationByCode(parsed.from);
   const toStation = findStationByCode(parsed.to);

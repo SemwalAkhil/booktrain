@@ -33,9 +33,9 @@ export function TrainSearchForm() {
   const [toCode, setToCode] = useState<string | null>(DEFAULT_TO.code);
   const [toText, setToText] = useState<string>(formatStationLabel(DEFAULT_TO));
 
-  const [minDate] = useState<string>(() => getTodayIsoDate());
-  const [maxDate] = useState<string>(() => getMaxBookingIsoDate());
-  const [date, setDate] = useState<string>(() => getTodayIsoDate());
+  const [minDate] = useState<string>(() => getTodayIsoDate(new Date()));
+  const [maxDate] = useState<string>(() => getMaxBookingIsoDate(new Date()));
+  const [date, setDate] = useState<string>(() => getTodayIsoDate(new Date()));
 
   const [travelClass, setTravelClass] = useState<TravelClassCode>("ALL");
   const [quota, setQuota] = useState<QuotaCode>("GENERAL");
@@ -85,8 +85,9 @@ export function TrainSearchForm() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const today = minDate || getTodayIsoDate();
-    const max = maxDate || getMaxBookingIsoDate();
+    const now = new Date();
+    const today = minDate || getTodayIsoDate(now);
+    const max = maxDate || getMaxBookingIsoDate(now);
 
     const validationErrors = validateTrainSearch(
       { fromCode, fromText, toCode, toText, date },
