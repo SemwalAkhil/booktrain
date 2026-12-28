@@ -1,10 +1,9 @@
 "use client";
 
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDemoAuth } from "@/features/authentication/DemoAuthProvider";
-import { validatePassengerDraft } from "@/features/booking/passengerValidation";
 import {
   buildBookingQueryString,
   calculateBookingFareBreakdown,
@@ -13,7 +12,7 @@ import {
   createClientIdempotencyKey,
   PAYMENT_METHODS,
 } from "@/services/paymentService";
-import type { PassengerDraft, ValidatedBookingContext } from "@/types/booking";
+import type { ValidatedBookingContext } from "@/types/booking";
 import type {
   DemoPaymentRequest,
   DemoPaymentResponse,
@@ -25,60 +24,26 @@ import { PaymentMethodSelector } from "./PaymentMethodSelector";
 import { PaymentResult } from "./PaymentResult";
 import { PaymentSummary } from "./PaymentSummary";
 
-const DRAFT_STORAGE_PREFIX = "railbook_pax_draft_v1_";
-
 interface PaymentProcessorProps {
   booking: ValidatedBookingContext;
   draftRef?: string;
 }
 
-type DraftReadState =
+interface MinimalPaymentDraft {
+  draftRef: string;
+  journeyKey: string;
+  passengerCount: number;
+  travelInsuranceOpted: boolean;
+  updatedAt: string;
+}
+
+type PaymentDraftState =
   | { status: "loading" }
-  | { status: "missing" }
-  | { status: "corrupted" }
-  | { status: "ok"; draft: PassengerDraft };
-
-const draftCache = new Map<string, { raw: string | null; state: DraftReadState }>();
-
-function readDraftRaw(bookingKey: string): DraftReadState {
-  if (typeof window === "undefined") return { status: "loading" };
-  try {
-    const storageKey = `${DRAFT_STORAGE_PREFIX}${bookingKey}`;
-    const raw = window.sessionStorage.getItem(storageKey);
-    const cached = draftCache.get(storageKey);
-    if (cached && cached.raw === raw) return cached.state;
-
-    let state: DraftReadState;
-    if (!raw) {
-      state = { status: "missing" };
-    } else {
-      const parsed = JSON.parse(raw) as PassengerDraft;
-      if (
-        !parsed ||
-        parsed.bookingKey !== bookingKey ||
-        !Array.isArray(parsed.passengers) ||
-        !parsed.contact ||
-        !parsed.gst ||
-        !parsed.reservationPreferences
-      ) {
-        state = { status: "corrupted" };
-      } else {
-        state = { status: "ok", draft: parsed };
-      }
-    }
-
-    draftCache.set(storageKey, { raw, state });
-    return state;
-  } catch {
-    return { status: "corrupted" };
-  }
-}
-
-function subscribeStorage(callback: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  window.addEventListener("storage", callback);
-  return () => window.removeEventListener("storage", callback);
-}
+  | { status: "missing_ref" }
+  | { status: "not_found"; message: string }
+  | { status: "invalid"; message: string }
+  | { status: "network_error"; message: string }
+  | { status: "ready"; draft: MinimalPaymentDraft };
 
 export function PaymentProcessor({
   booking,
@@ -87,7 +52,7 @@ export function PaymentProcessor({
   const router = useRouter();
   const { user } = useDemoAuth();
 
-  const bookingKey = `${booking.trainNumber}_${booking.fromCode}_${booking.toCode}_${booking.date}_${booking.classCode}_${booking.quota}`;
+  const expectedJourneyKey = `${booking.trainNumber}_${booking.fromCode}_${booking.toCode}_${booking.date}_${booking.classCode}_${booking.quota}`;
   const bookingQs = buildBookingQueryString({
     trainNumber: booking.trainNumber,
     from: booking.fromCode,
@@ -104,11 +69,72 @@ export function PaymentProcessor({
   const reviewUrl = `/booking/review?${bookingQs}${draftSuffix}`;
   const passengersUrl = `/booking/passengers?${bookingQs}${draftSuffix}`;
 
-  const draftState = useSyncExternalStore<DraftReadState>(
-    subscribeStorage,
-    () => readDraftRaw(bookingKey),
-    () => ({ status: "loading" })
+  const [draftState, setDraftState] = useState<PaymentDraftState>(() =>
+    draftRef ? { status: "loading" } : { status: "missing_ref" }
   );
+
+  useEffect(() => {
+    if (!draftRef) return;
+    let cancelled = false;
+
+    async function fetchMinimalDraft() {
+      try {
+        const res = await fetch(
+          `/api/demo-drafts?ref=${encodeURIComponent(draftRef!)}&view=payment`,
+          { cache: "no-store" }
+        );
+        const data = (await res.json()) as {
+          ok: boolean;
+          draft?: MinimalPaymentDraft;
+          message?: string;
+        };
+
+        if (cancelled) return;
+
+        if (res.status === 404) {
+          setDraftState({
+            status: "not_found",
+            message:
+              data.message ??
+              "Server booking draft not found. It may have expired after a server restart.",
+          });
+          return;
+        }
+
+        if (!res.ok || !data.ok || !data.draft) {
+          setDraftState({
+            status: "invalid",
+            message: data.message ?? "Invalid draft reference.",
+          });
+          return;
+        }
+
+        if (data.draft.journeyKey !== expectedJourneyKey) {
+          setDraftState({
+            status: "invalid",
+            message:
+              "Draft reference does not match the selected train, route, date, class, or quota.",
+          });
+          return;
+        }
+
+        setDraftState({ status: "ready", draft: data.draft });
+      } catch {
+        if (!cancelled) {
+          setDraftState({
+            status: "network_error",
+            message:
+              "Unable to reach the server to verify your booking draft. Please retry.",
+          });
+        }
+      }
+    }
+
+    fetchMinimalDraft();
+    return () => {
+      cancelled = true;
+    };
+  }, [draftRef, expectedJourneyKey]);
 
   const [selectedMethod, setSelectedMethod] =
     useState<PaymentMethodCategory>("UPI");
@@ -122,15 +148,6 @@ export function PaymentProcessor({
   // Per-attempt idempotency key; regenerated only when user clicks Retry.
   const idempotencyKeyRef = useRef<string>(createClientIdempotencyKey());
   const inFlightRef = useRef<boolean>(false);
-
-  const draftValidation = useMemo(() => {
-    if (draftState.status !== "ok") return null;
-    return validatePassengerDraft(
-      draftState.draft.passengers,
-      draftState.draft.contact,
-      draftState.draft.gst
-    );
-  }, [draftState]);
 
   function handleSelectMethod(method: PaymentMethodCategory) {
     setSelectedMethod(method);
@@ -148,12 +165,7 @@ export function PaymentProcessor({
   }
 
   async function handleSimulate(outcome: PaymentSimulationOutcome) {
-    if (draftState.status !== "ok" || inFlightRef.current) return;
-    if (!draftRef) {
-      setErrorMessage(
-        "Missing server draft reference. Please return to Passenger Details and save again."
-      );
-      setUiState("FAILED");
+    if (draftState.status !== "ready" || !draftRef || inFlightRef.current) {
       return;
     }
 
@@ -219,7 +231,7 @@ export function PaymentProcessor({
     }
   }
 
-  // Require demo authentication
+  // Require demo authentication (client-side UX only; not server auth)
   if (!user) {
     return (
       <div className="portal-card overflow-hidden border-[#b8c2d3]">
@@ -235,7 +247,7 @@ export function PaymentProcessor({
             simulated payment.
           </div>
           <Link
-            href={`/login?${bookingQs}`}
+            href={`/login?${bookingQs}${draftSuffix}`}
             className="portal-btn-primary h-[36px] px-6 text-[13px] uppercase tracking-wide"
           >
             Go to Demo Login →
@@ -248,28 +260,35 @@ export function PaymentProcessor({
   if (draftState.status === "loading") {
     return (
       <div className="portal-card p-6 text-[13px] font-semibold text-[#5a6577]">
-        Loading booking draft for simulated payment…
+        Verifying booking draft with server…
       </div>
     );
   }
 
-  if (
-    draftState.status === "missing" ||
-    draftState.status === "corrupted" ||
-    (draftValidation && !draftValidation.isValid)
-  ) {
+  if (draftState.status !== "ready") {
+    const title =
+      draftState.status === "missing_ref"
+        ? "Missing Server Draft Reference"
+        : draftState.status === "not_found"
+          ? "Server Draft Not Found"
+          : draftState.status === "network_error"
+            ? "Network Error Verifying Draft"
+            : "Invalid Draft Reference";
+
+    const description =
+      draftState.status === "missing_ref"
+        ? "A valid server-issued draft reference is required before simulating payment. Please complete Passenger Details first."
+        : draftState.message;
+
     return (
       <div className="portal-card overflow-hidden border-[#b91c1c]">
         <div className="bg-[#991b1b] px-5 py-3 text-white">
           <h1 className="m-0 text-[16px] font-bold uppercase tracking-wide">
-            Passenger Draft Missing or Invalid
+            {title}
           </h1>
         </div>
         <div className="bg-[#fef2f2] p-6 text-[13px] text-[#7f1d1d]">
-          <p className="m-0 mb-3">
-            A valid passenger details draft is required in this session before
-            simulating payment.
-          </p>
+          <p className="m-0 mb-3">{description}</p>
           <div className="flex items-center gap-3">
             <Link
               href={passengersUrl}
@@ -292,8 +311,8 @@ export function PaymentProcessor({
   const fare = calculateBookingFareBreakdown(
     booking.unitFare,
     booking.classCode,
-    draftState.draft.passengers.length,
-    draftState.draft.reservationPreferences.travelInsuranceOpted,
+    draftState.draft.passengerCount,
+    draftState.draft.travelInsuranceOpted,
     booking.trainType
   );
 
@@ -326,7 +345,7 @@ export function PaymentProcessor({
                 ← Back to Review Journey
               </Link>
               <span className="text-[11px] font-semibold text-[#5a6577]">
-                Authenticated as {user.name} ({user.id})
+                Draft Ref: <strong className="font-mono">{draftState.draft.draftRef}</strong>
               </span>
             </div>
           </>

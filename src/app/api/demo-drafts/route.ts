@@ -192,9 +192,20 @@ export async function POST(request: Request) {
   });
 }
 
+/**
+ * Retrieves a server-side demo passenger draft by opaque `draftRef`.
+ *
+ * - `?view=payment` returns a MINIMAL payload (passenger count & insurance flag
+ *   only) so the payment UI never receives contact or GST details.
+ * - `?view=review` (default) returns the review summary fields.
+ *
+ * NOTE: Opaque references are NOT full authentication or authorization. This
+ * endpoint is part of a local desktop demo backed by process-memory storage.
+ */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const draftRef = searchParams.get("ref")?.trim() ?? "";
+  const view = searchParams.get("view")?.trim().toLowerCase() ?? "review";
 
   if (!draftRef || !isValidDraftRef(draftRef)) {
     return NextResponse.json(
@@ -209,6 +220,19 @@ export async function GET(request: Request) {
       { ok: false, message: "Demo booking draft not found." },
       { status: 404 }
     );
+  }
+
+  if (view === "payment") {
+    return NextResponse.json({
+      ok: true,
+      draft: {
+        draftRef: record.draftRef,
+        journeyKey: record.journeyKey,
+        passengerCount: record.passengers.length,
+        travelInsuranceOpted: record.reservationPreferences.travelInsuranceOpted,
+        updatedAt: record.updatedAt,
+      },
+    });
   }
 
   return NextResponse.json({

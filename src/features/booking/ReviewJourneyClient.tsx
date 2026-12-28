@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useDemoAuth } from "@/features/authentication/DemoAuthProvider";
 import {
@@ -14,7 +14,13 @@ import {
   formatShortDate,
   getTrainTypeLabel,
 } from "@/services/trainSearchService";
-import type { PassengerDraft, ValidatedBookingContext } from "@/types/booking";
+import type {
+  ContactDetails,
+  GstDetails,
+  Passenger,
+  ReservationPreferences,
+  ValidatedBookingContext,
+} from "@/types/booking";
 import type { TrainType } from "@/types/train";
 import {
   BERTH_PREFERENCE_OPTIONS,
@@ -22,60 +28,28 @@ import {
   validatePassengerDraft,
 } from "./passengerValidation";
 
-const DRAFT_STORAGE_PREFIX = "railbook_pax_draft_v1_";
-
 interface ReviewJourneyClientProps {
   booking: ValidatedBookingContext;
   draftRef?: string;
 }
 
-type DraftReadState =
+interface ServerReviewDraft {
+  draftRef: string;
+  journeyKey: string;
+  passengers: Passenger[];
+  contact: ContactDetails;
+  gst: GstDetails;
+  reservationPreferences: ReservationPreferences;
+  updatedAt: string;
+}
+
+type ReviewDraftState =
   | { status: "loading" }
-  | { status: "missing" }
-  | { status: "corrupted" }
-  | { status: "ok"; draft: PassengerDraft };
-
-const draftCache = new Map<string, { raw: string | null; state: DraftReadState }>();
-
-function readDraftRaw(bookingKey: string): DraftReadState {
-  if (typeof window === "undefined") return { status: "loading" };
-  try {
-    const storageKey = `${DRAFT_STORAGE_PREFIX}${bookingKey}`;
-    const raw = window.sessionStorage.getItem(storageKey);
-    const cached = draftCache.get(storageKey);
-    if (cached && cached.raw === raw) return cached.state;
-
-    let state: DraftReadState;
-    if (!raw) {
-      state = { status: "missing" };
-    } else {
-      const parsed = JSON.parse(raw) as PassengerDraft;
-      if (
-        !parsed ||
-        parsed.bookingKey !== bookingKey ||
-        !Array.isArray(parsed.passengers) ||
-        !parsed.contact ||
-        !parsed.gst ||
-        !parsed.reservationPreferences
-      ) {
-        state = { status: "corrupted" };
-      } else {
-        state = { status: "ok", draft: parsed };
-      }
-    }
-
-    draftCache.set(storageKey, { raw, state });
-    return state;
-  } catch {
-    return { status: "corrupted" };
-  }
-}
-
-function subscribeStorage(callback: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  window.addEventListener("storage", callback);
-  return () => window.removeEventListener("storage", callback);
-}
+  | { status: "missing_ref" }
+  | { status: "not_found"; message: string }
+  | { status: "invalid"; message: string }
+  | { status: "network_error"; message: string }
+  | { status: "ready"; draft: ServerReviewDraft };
 
 function getBerthLabel(code: string): string {
   return (
@@ -93,7 +67,7 @@ export function ReviewJourneyClient({
 }: ReviewJourneyClientProps) {
   const { user } = useDemoAuth();
 
-  const bookingKey = `${booking.trainNumber}_${booking.fromCode}_${booking.toCode}_${booking.date}_${booking.classCode}_${booking.quota}`;
+  const expectedJourneyKey = `${booking.trainNumber}_${booking.fromCode}_${booking.toCode}_${booking.date}_${booking.classCode}_${booking.quota}`;
   const bookingQs = buildBookingQueryString({
     trainNumber: booking.trainNumber,
     from: booking.fromCode,
@@ -118,14 +92,75 @@ export function ReviewJourneyClient({
   });
   const paymentUrl = `/booking/payment?${bookingQs}${draftSuffix}`;
 
-  const draftState = useSyncExternalStore<DraftReadState>(
-    subscribeStorage,
-    () => readDraftRaw(bookingKey),
-    () => ({ status: "loading" })
+  const [draftState, setDraftState] = useState<ReviewDraftState>(() =>
+    draftRef ? { status: "loading" } : { status: "missing_ref" }
   );
 
+  useEffect(() => {
+    if (!draftRef) return;
+    let cancelled = false;
+
+    async function loadServerDraft() {
+      try {
+        const res = await fetch(
+          `/api/demo-drafts?ref=${encodeURIComponent(draftRef!)}&view=review`,
+          { cache: "no-store" }
+        );
+        const data = (await res.json()) as {
+          ok: boolean;
+          draft?: ServerReviewDraft;
+          message?: string;
+        };
+
+        if (cancelled) return;
+
+        if (res.status === 404) {
+          setDraftState({
+            status: "not_found",
+            message:
+              data.message ??
+              "This draft reference was not found on the server (it may have expired after a server restart).",
+          });
+          return;
+        }
+
+        if (!res.ok || !data.ok || !data.draft) {
+          setDraftState({
+            status: "invalid",
+            message: data.message ?? "Invalid server draft reference.",
+          });
+          return;
+        }
+
+        if (data.draft.journeyKey !== expectedJourneyKey) {
+          setDraftState({
+            status: "invalid",
+            message:
+              "This draft reference belongs to a different train, route, date, class, or quota.",
+          });
+          return;
+        }
+
+        setDraftState({ status: "ready", draft: data.draft });
+      } catch {
+        if (!cancelled) {
+          setDraftState({
+            status: "network_error",
+            message:
+              "Unable to reach the server to retrieve your booking draft. Please retry.",
+          });
+        }
+      }
+    }
+
+    loadServerDraft();
+    return () => {
+      cancelled = true;
+    };
+  }, [draftRef, expectedJourneyKey]);
+
   const validation = useMemo(() => {
-    if (draftState.status !== "ok") return null;
+    if (draftState.status !== "ready") return null;
     return validatePassengerDraft(
       draftState.draft.passengers,
       draftState.draft.contact,
@@ -135,7 +170,7 @@ export function ReviewJourneyClient({
 
   const arrivalDateIso = addDaysToIso(booking.date, booking.arrivalDayOffset);
 
-  // Enforce demo authentication
+  // Enforce demo authentication (client-side demo UX only)
   if (!user) {
     return (
       <div className="portal-card overflow-hidden border-[#b8c2d3]">
@@ -151,7 +186,7 @@ export function ReviewJourneyClient({
           </div>
           <div className="flex items-center gap-3">
             <Link
-              href={`/login?${bookingQs}`}
+              href={`/login?${bookingQs}${draftSuffix}`}
               className="portal-btn-primary h-[36px] px-6 text-[13px] uppercase tracking-wide"
             >
               Go to Demo Login →
@@ -171,27 +206,35 @@ export function ReviewJourneyClient({
   if (draftState.status === "loading") {
     return (
       <div className="portal-card p-6 text-[13px] font-semibold text-[#5a6577]">
-        Loading saved passenger draft…
+        Loading authoritative passenger draft from server…
       </div>
     );
   }
 
-  if (draftState.status === "missing" || draftState.status === "corrupted") {
+  if (draftState.status !== "ready") {
+    const title =
+      draftState.status === "missing_ref"
+        ? "Missing Draft Reference"
+        : draftState.status === "not_found"
+          ? "Server Draft Not Found"
+          : draftState.status === "network_error"
+            ? "Network Error Loading Draft"
+            : "Invalid Draft Reference";
+
+    const description =
+      draftState.status === "missing_ref"
+        ? "No server-side draft reference was provided. Please save your passenger details on the Passenger Details step to continue."
+        : draftState.message;
+
     return (
       <div className="portal-card overflow-hidden border-[#b91c1c]">
         <div className="bg-[#991b1b] px-5 py-3 text-white">
           <h1 className="m-0 text-[16px] font-bold uppercase tracking-wide">
-            {draftState.status === "missing"
-              ? "Passenger Draft Not Found"
-              : "Booking Draft Data Corrupted"}
+            {title}
           </h1>
         </div>
         <div className="bg-[#fef2f2] p-6 text-[13px] text-[#7f1d1d]">
-          <p className="m-0 mb-3">
-            {draftState.status === "missing"
-              ? "No passenger details were found in this browser session for the selected journey. Please complete the Passenger Details form first."
-              : "The saved passenger draft could not be read cleanly. Please return to Passenger Details and re-enter your fictional demo details."}
-          </p>
+          <p className="m-0 mb-3">{description}</p>
           <div className="flex items-center gap-3">
             <Link
               href={backToPassengersUrl}
@@ -267,8 +310,9 @@ export function ReviewJourneyClient({
         {/* DEMO disclaimer banner */}
         <div className="rounded-[3px] border border-[#fb792b]/60 bg-[#fff8f3] px-4 py-2 text-[12px] text-[#7c3508]">
           <strong>DEMO / FICTIONAL DATA:</strong> Review your simulated booking
-          carefully before proceeding. No real tickets are reserved and no real
-          money is charged.
+          carefully before proceeding. Loaded directly from server draft{" "}
+          <span className="font-mono font-bold">{draft.draftRef}</span>. No real
+          tickets are reserved and no real money is charged.
         </div>
 
         {/* A. Journey Details */}
