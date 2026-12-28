@@ -52,6 +52,7 @@ export interface FareBreakdown {
   unitBaseFare: number;
   baseFareTotal: number;
   reservationCharge: number;
+  superfastCharge: number;
   convenienceFee: number;
   simulatedGst: number;
   insuranceTotal: number;
@@ -84,5 +85,6 @@ export interface ValidatedBookingContext {
 
 export const MAX_PASSENGERS = 6;
 export const SIMULATED_RESERVATION_CHARGE_PER_PAX = 20;
+export const SIMULATED_SUPERFAST_CHARGE_PER_PAX = 45;
 export const SIMULATED_CONVENIENCE_FEE_PER_BOOKING = 15;
 export const SIMULATED_INSURANCE_PER_PAX = 1;

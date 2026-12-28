@@ -9,6 +9,7 @@ import {
   SIMULATED_CONVENIENCE_FEE_PER_BOOKING,
   SIMULATED_INSURANCE_PER_PAX,
   SIMULATED_RESERVATION_CHARGE_PER_PAX,
+  SIMULATED_SUPERFAST_CHARGE_PER_PAX,
   type FareBreakdown,
   type ValidatedBookingContext,
 } from "@/types/booking";
@@ -221,16 +222,29 @@ export function buildBookingQueryString(booking: {
   return params.toString();
 }
 
+const SUPERFAST_TYPES: ReadonlySet<string> = new Set([
+  "SUPERFAST",
+  "RAJDHANI",
+  "SHATABDI",
+  "DURONTO",
+  "VANDE_BHARAT",
+]);
+
 export function calculateBookingFareBreakdown(
   unitBaseFare: number,
   classCode: BookableClassCode,
   passengerCount: number,
-  travelInsuranceOpted: boolean
+  travelInsuranceOpted: boolean,
+  trainType?: string
 ): FareBreakdown {
   const count = Math.max(0, Math.floor(passengerCount));
   const isAcClass = AC_CLASSES.has(classCode);
   const baseFareTotal = unitBaseFare * count;
   const reservationCharge = SIMULATED_RESERVATION_CHARGE_PER_PAX * count;
+  const superfastCharge =
+    trainType && SUPERFAST_TYPES.has(trainType.toUpperCase())
+      ? SIMULATED_SUPERFAST_CHARGE_PER_PAX * count
+      : 0;
   const convenienceFee = count > 0 ? SIMULATED_CONVENIENCE_FEE_PER_BOOKING : 0;
   const simulatedGst = isAcClass ? Math.round(baseFareTotal * 0.05) : 0;
   const insuranceTotal =
@@ -241,12 +255,14 @@ export function calculateBookingFareBreakdown(
     unitBaseFare,
     baseFareTotal,
     reservationCharge,
+    superfastCharge,
     convenienceFee,
     simulatedGst,
     insuranceTotal,
     totalSimulatedFare:
       baseFareTotal +
       reservationCharge +
+      superfastCharge +
       convenienceFee +
       simulatedGst +
       insuranceTotal,

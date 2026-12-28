@@ -140,11 +140,13 @@ export function PassengerDetailsClient({
         booking.unitFare,
         booking.classCode,
         passengers.length,
-        reservationPrefs.travelInsuranceOpted
+        reservationPrefs.travelInsuranceOpted,
+        booking.trainType
       ),
     [
       booking.unitFare,
       booking.classCode,
+      booking.trainType,
       passengers.length,
       reservationPrefs.travelInsuranceOpted,
     ]
@@ -826,6 +828,16 @@ export function PassengerDetailsClient({
                     ₹{fare.reservationCharge.toFixed(2)}
                   </td>
                 </tr>
+                {fare.superfastCharge > 0 && (
+                  <tr className="border-b border-[#eef0f4]">
+                    <td className="py-1.5 text-[#374151]">
+                      Simulated Superfast Charge
+                    </td>
+                    <td className="py-1.5 text-right font-mono font-semibold text-[#1f2937]">
+                      ₹{fare.superfastCharge.toFixed(2)}
+                    </td>
+                  </tr>
+                )}
                 <tr className="border-b border-[#eef0f4]">
                   <td className="py-1.5 text-[#374151]">
                     Simulated Convenience Fee
