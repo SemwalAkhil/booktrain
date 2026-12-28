@@ -7,6 +7,7 @@ import {
   BRAND_TAGLINE,
   PRIMARY_NAV_ITEMS,
 } from "@/lib/constants";
+import { useDemoAuth } from "@/features/authentication/DemoAuthProvider";
 import { HeaderClock } from "./HeaderClock";
 
 function BrandMark() {
@@ -45,6 +46,7 @@ function BrandMark() {
 
 export function PortalHeader() {
   const pathname = usePathname();
+  const { user, logout } = useDemoAuth();
 
   return (
     <header className="w-full border-b border-[#d5dbe5] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
@@ -78,9 +80,27 @@ export function PortalHeader() {
             MY BOOKINGS
           </Link>
 
-          <Link href="/login" className="portal-btn-navy h-[30px] px-4 text-[11px]">
-            DEMO LOGIN
-          </Link>
+          {user ? (
+            <div className="flex items-center gap-2">
+              <span
+                className="rounded-[3px] border border-[#1b6e3c]/40 bg-[#eef8f2] px-2.5 py-1 text-[11px] font-bold text-[#1b6e3c]"
+                title={`Signed in as ${user.email} (${user.id})`}
+              >
+                Demo: {user.name}
+              </span>
+              <button
+                type="button"
+                onClick={logout}
+                className="portal-btn-navy h-[30px] cursor-pointer px-3 text-[11px]"
+              >
+                LOGOUT
+              </button>
+            </div>
+          ) : (
+            <Link href="/login" className="portal-btn-navy h-[30px] px-4 text-[11px]">
+              DEMO LOGIN
+            </Link>
+          )}
 
           <div
             className="flex h-10 items-center justify-center rounded-[3px] border border-[#d5dbe5] bg-[#f7f8fb] px-2.5 text-center leading-tight"

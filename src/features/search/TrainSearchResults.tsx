@@ -293,6 +293,7 @@ export function TrainSearchResults({
                     maxDate={maxDate}
                     quota={quota}
                     preferredClass={travelClass}
+                    preferences={preferences}
                   />
                 ))}
               </div>

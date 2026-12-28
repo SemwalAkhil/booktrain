@@ -184,6 +184,11 @@ export function computeDateAvailability(
  * Computes availability for the next 6 upcoming running days starting from `startDateIso`,
  * bounded by `maxIso`.
  */
+export function doesTrainRunOnDate(train: DemoTrain, isoDate: string): boolean {
+  const dow = getDayOfWeek(isoDate);
+  return train.runningDays.includes(dow);
+}
+
 export function getNextSixAvailableDates(
   train: DemoTrain,
   classCode: BookableClassCode,
@@ -311,30 +316,28 @@ export function buildModifySearchUrl(params: {
 
 export function buildBookingHandoffUrl(params: {
   trainNumber: string;
-  trainName: string;
   from: string;
   to: string;
   date: string;
   travelClass: BookableClassCode;
   quota: QuotaCode;
-  fare: number;
-  departureTime: string;
-  arrivalTime: string;
-  durationMinutes: number;
-  availabilityLabel: string;
+  preferences?: SearchPreferences;
+  // Optional informational params only — server ALWAYS revalidates against DEMO_TRAINS
+  fare?: number;
+  availabilityLabel?: string;
 }): string {
   const search = new URLSearchParams();
   search.set("train", params.trainNumber);
-  search.set("trainName", params.trainName);
   search.set("from", params.from);
   search.set("to", params.to);
   search.set("date", params.date);
   search.set("class", params.travelClass);
   search.set("quota", params.quota);
-  search.set("fare", String(params.fare));
-  search.set("dep", params.departureTime);
-  search.set("arr", params.arrivalTime);
-  search.set("dur", String(params.durationMinutes));
-  search.set("status", params.availabilityLabel);
+  if (params.fare !== undefined) search.set("fare", String(params.fare));
+  if (params.availabilityLabel) search.set("status", params.availabilityLabel);
+  if (params.preferences?.pwdConcession) search.set("pwd", "1");
+  if (params.preferences?.flexibleDate) search.set("flex", "1");
+  if (params.preferences?.availableBerth) search.set("berth", "1");
+  if (params.preferences?.railwayPassConcession) search.set("pass", "1");
   return `/login?${search.toString()}`;
 }

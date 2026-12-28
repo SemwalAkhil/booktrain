@@ -6,12 +6,13 @@ import { ALL_DAYS_OF_WEEK } from "@/data/trains";
 import {
   addDaysToIso,
   buildBookingHandoffUrl,
+  doesTrainRunOnDate,
   formatDuration,
   formatShortDate,
   getNextSixAvailableDates,
   getTrainTypeLabel,
 } from "@/services/trainSearchService";
-import type { QuotaCode, TravelClassCode } from "@/types/search";
+import type { QuotaCode, SearchPreferences, TravelClassCode } from "@/types/search";
 import type { BookableClassCode, DateAvailability, DemoTrain } from "@/types/train";
 import { ClassAvailability } from "./ClassAvailability";
 import { TrainSchedule } from "./TrainSchedule";
@@ -22,6 +23,7 @@ interface TrainCardProps {
   maxDate: string;
   quota: QuotaCode;
   preferredClass: TravelClassCode;
+  preferences: SearchPreferences;
 }
 
 const DAY_SINGLE_LETTER: Record<string, string> = {
@@ -40,6 +42,7 @@ export function TrainCard({
   maxDate,
   quota,
   preferredClass,
+  preferences,
 }: TrainCardProps) {
   const router = useRouter();
 
@@ -52,9 +55,12 @@ export function TrainCard({
   const [selectedClass, setSelectedClass] = useState<BookableClassCode | null>(
     initialClass
   );
+  // Keep selectedDate anchored to the searched journeyDate — never silently change it.
   const [selectedDate, setSelectedDate] = useState<string | null>(journeyDate);
   const [showSchedule, setShowSchedule] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
+
+  const runsOnSearchedDate = doesTrainRunOnDate(train, journeyDate);
 
   const availabilityDates = useMemo(() => {
     if (!selectedClass) return [];
@@ -73,25 +79,16 @@ export function TrainCard({
     return availabilityDates.find((a) => a.date === selectedDate);
   }, [availabilityDates, selectedDate]);
 
-  const effectiveDate = selectedAvailability?.date ?? selectedDate;
-  const arrivalDateIso = effectiveDate
-    ? addDaysToIso(effectiveDate, train.arrivalDayOffset)
-    : addDaysToIso(journeyDate, train.arrivalDayOffset);
+  const selectedDateOperates = selectedDate
+    ? doesTrainRunOnDate(train, selectedDate)
+    : false;
+
+  const effectiveDate = selectedDate ?? journeyDate;
+  const arrivalDateIso = addDaysToIso(effectiveDate, train.arrivalDayOffset);
 
   function handleSelectClass(code: BookableClassCode) {
     setSelectedClass(code);
     setBookingError(null);
-    const nextDates = getNextSixAvailableDates(
-      train,
-      code,
-      quota,
-      journeyDate,
-      maxDate,
-      6
-    );
-    if (!nextDates.some((d) => d.date === selectedDate)) {
-      setSelectedDate(nextDates[0]?.date ?? null);
-    }
   }
 
   function handleSelectDate(entry: DateAvailability) {
@@ -99,13 +96,37 @@ export function TrainCard({
     setBookingError(null);
   }
 
+  const isEligible =
+    Boolean(selectedClass) &&
+    Boolean(selectedDate) &&
+    selectedDateOperates &&
+    Boolean(selectedAvailability) &&
+    (selectedAvailability?.status === "AVAILABLE" ||
+      selectedAvailability?.status === "RAC");
+
   function handleBookNow() {
     if (!selectedClass) {
       setBookingError("Please select a travel class before clicking Book Now.");
       return;
     }
-    if (!selectedDate || !selectedAvailability) {
-      setBookingError("Please select an available journey date card above.");
+    if (!selectedDate) {
+      setBookingError("Please select a journey date card above.");
+      return;
+    }
+    if (!selectedDateOperates) {
+      setBookingError(
+        `This train does not operate on ${formatShortDate(selectedDate)}. Please pick an operating date card above.`
+      );
+      return;
+    }
+    if (!selectedAvailability) {
+      setBookingError("Availability could not be loaded for the selected date.");
+      return;
+    }
+    if (selectedAvailability.status === "WL") {
+      setBookingError(
+        `Waitlist (${selectedAvailability.label}) cannot be booked in this demo. Select an AVAILABLE or RAC date.`
+      );
       return;
     }
     if (selectedAvailability.status === "REGRET") {
@@ -118,22 +139,27 @@ export function TrainCard({
     setBookingError(null);
     const url = buildBookingHandoffUrl({
       trainNumber: train.number,
-      trainName: train.name,
       from: train.fromCode,
       to: train.toCode,
       date: selectedAvailability.date,
       travelClass: selectedClass,
       quota,
+      preferences,
       fare: selectedAvailability.fare,
-      departureTime: train.departureTime,
-      arrivalTime: train.arrivalTime,
-      durationMinutes: train.durationMinutes,
       availabilityLabel: selectedAvailability.label,
     });
     router.push(url);
   }
 
-  const isRegret = selectedAvailability?.status === "REGRET";
+  const statusBadgeText = selectedAvailability?.status === "RAC"
+    ? "RAC Eligible"
+    : selectedAvailability?.status === "AVAILABLE"
+      ? "Confirmed Eligible"
+      : selectedAvailability?.status === "WL"
+        ? "Waitlist (Blocked in Demo)"
+        : selectedAvailability?.status === "REGRET"
+          ? "Closed (REGRET)"
+          : "Not Operating";
 
   return (
     <article className="portal-card overflow-hidden border-[#b8c2d3]">
@@ -183,6 +209,19 @@ export function TrainCard({
 
       {/* Main train details body */}
       <div className="px-4 py-3">
+        {/* Non-operating date notice */}
+        {!runsOnSearchedDate && selectedDate === journeyDate && (
+          <div
+            role="status"
+            className="mb-2.5 rounded-[2px] border border-[#d97706]/50 bg-[#fffbeb] px-3 py-1.5 text-[12px] font-semibold text-[#92400e]"
+          >
+            This train does <strong>not</strong> operate on{" "}
+            <strong>{formatShortDate(journeyDate)}</strong>. Booking is disabled
+            for that date. Select one of the upcoming operating dates below to
+            book.
+          </div>
+        )}
+
         {/* Timing row */}
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-6">
           {/* Departure */}
@@ -196,7 +235,7 @@ export function TrainCard({
               </span>
             </div>
             <div className="text-[11px] font-semibold text-[#5a6577]">
-              {effectiveDate ? formatShortDate(effectiveDate) : formatShortDate(journeyDate)}
+              {formatShortDate(effectiveDate)}
             </div>
           </div>
 
@@ -235,7 +274,8 @@ export function TrainCard({
               {formatShortDate(arrivalDateIso)}
               {train.arrivalDayOffset > 0 && (
                 <span className="ml-1 text-[#fb792b]">
-                  (+{train.arrivalDayOffset} {train.arrivalDayOffset === 1 ? "day" : "days"})
+                  (+{train.arrivalDayOffset}{" "}
+                  {train.arrivalDayOffset === 1 ? "day" : "days"})
                 </span>
               )}
             </div>
@@ -278,35 +318,53 @@ export function TrainCard({
             <button
               type="button"
               onClick={handleBookNow}
-              disabled={!selectedClass || !selectedAvailability || isRegret}
+              disabled={!isEligible}
               className={`h-[34px] rounded-[3px] px-5 text-[12px] font-bold uppercase tracking-wide transition-colors ${
-                !selectedClass || !selectedAvailability || isRegret
+                !isEligible
                   ? "cursor-not-allowed border border-[#cbd5e1] bg-[#e2e8f0] text-[#64748b]"
-                  : "portal-btn-primary cursor-pointer"
+                  : selectedAvailability?.status === "RAC"
+                    ? "cursor-pointer border border-[#b45309] bg-[#d97706] text-white hover:bg-[#b45309]"
+                    : "portal-btn-primary cursor-pointer"
               }`}
             >
-              Book Now
+              {selectedAvailability?.status === "RAC"
+                ? "Book Now (RAC)"
+                : "Book Now"}
             </button>
 
             {selectedClass && selectedAvailability ? (
-              <div className="text-[12px] font-semibold text-[#1f2937]">
-                Selected:{" "}
-                <span className="font-bold text-[#213d77]">{selectedClass}</span>{" "}
-                •{" "}
-                <span className="font-bold text-[#213d77]">
-                  {formatShortDate(selectedAvailability.date)}
-                </span>{" "}
-                •{" "}
-                <span className="font-mono font-bold text-[#1f2937]">
-                  ₹{selectedAvailability.fare}
+              <div className="flex items-center gap-2 text-[12px] font-semibold text-[#1f2937]">
+                <span>
+                  Selected:{" "}
+                  <span className="font-bold text-[#213d77]">{selectedClass}</span>{" "}
+                  •{" "}
+                  <span className="font-bold text-[#213d77]">
+                    {formatShortDate(selectedAvailability.date)}
+                  </span>{" "}
+                  •{" "}
+                  <span className="font-mono font-bold text-[#1f2937]">
+                    ₹{selectedAvailability.fare}
+                  </span>
                 </span>
-                <span className="ml-2 text-[11px] font-medium text-[#5a6577]">
-                  (Demo fare excl. sample charges)
+                <span
+                  className={`rounded-[2px] px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                    selectedAvailability.status === "AVAILABLE"
+                      ? "bg-[#eef8f2] text-[#1b6e3c]"
+                      : selectedAvailability.status === "RAC"
+                        ? "bg-[#fff9eb] text-[#8a5a00]"
+                        : selectedAvailability.status === "WL"
+                          ? "bg-[#fff3eb] text-[#b45309]"
+                          : "bg-[#fef2f2] text-[#991b1b]"
+                  }`}
+                >
+                  {statusBadgeText}
                 </span>
               </div>
             ) : (
               <span className="text-[12px] font-medium text-[#5a6577]">
-                Select a class and journey date to continue.
+                {!selectedDateOperates
+                  ? "Searched date is not an operating day — click an available date above."
+                  : "Select a class and journey date to continue."}
               </span>
             )}
           </div>
