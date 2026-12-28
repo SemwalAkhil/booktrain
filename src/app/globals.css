@@ -1,0 +1,160 @@
+@import "tailwindcss";
+
+:root {
+  --rail-navy: #213d77;
+  --rail-navy-dark: #182e5b;
+  --rail-navy-light: #2d4f94;
+  --rail-orange: #fb792b;
+  --rail-orange-hover: #e5671c;
+  --rail-footer-purple: #2c215d;
+  --rail-footer-dark: #201747;
+
+  --rail-bg: #f2f4f8;
+  --rail-surface: #ffffff;
+  --rail-surface-alt: #f7f8fb;
+  --rail-border: #d5dbe5;
+  --rail-border-strong: #b8c2d3;
+
+  --rail-text: #1f2937;
+  --rail-text-muted: #5a6577;
+  --rail-link: #213d77;
+
+  --rail-warning-bg: #8a1c1c;
+  --rail-warning-border: #fb792b;
+  --rail-warning-text: #ffffff;
+
+  --rail-success: #1b6e3c;
+  --rail-info-bg: #eef3fb;
+}
+
+@theme inline {
+  --color-rail-navy: var(--rail-navy);
+  --color-rail-navy-dark: var(--rail-navy-dark);
+  --color-rail-navy-light: var(--rail-navy-light);
+  --color-rail-orange: var(--rail-orange);
+  --color-rail-orange-hover: var(--rail-orange-hover);
+  --color-rail-footer-purple: var(--rail-footer-purple);
+  --color-rail-footer-dark: var(--rail-footer-dark);
+  --color-rail-bg: var(--rail-bg);
+  --color-rail-surface: var(--rail-surface);
+  --color-rail-surface-alt: var(--rail-surface-alt);
+  --color-rail-border: var(--rail-border);
+  --color-rail-border-strong: var(--rail-border-strong);
+  --color-rail-text: var(--rail-text);
+  --color-rail-text-muted: var(--rail-text-muted);
+  --font-sans: var(--font-quicksand), "Quicksand", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 14px;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--rail-bg);
+  color: var(--rail-text);
+  font-family: var(--font-quicksand), "Quicksand", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  min-width: 1200px;
+  overflow-x: auto;
+}
+
+/* Traditional compact railway portal controls */
+.portal-input {
+  width: 100%;
+  height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--rail-border-strong);
+  border-radius: 3px;
+  background-color: #ffffff;
+  color: var(--rail-text);
+  font-size: 13px;
+  font-weight: 500;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.portal-input:focus {
+  border-color: var(--rail-navy);
+  box-shadow: 0 0 0 2px rgba(33, 61, 119, 0.15);
+}
+
+.portal-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 20px;
+  background-color: var(--rail-orange);
+  color: #ffffff;
+  border: 1px solid var(--rail-orange);
+  border-radius: 3px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.portal-btn-primary:hover {
+  background-color: var(--rail-orange-hover);
+  border-color: var(--rail-orange-hover);
+}
+
+.portal-btn-navy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 16px;
+  background-color: var(--rail-navy);
+  color: #ffffff;
+  border: 1px solid var(--rail-navy);
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.portal-btn-navy:hover {
+  background-color: var(--rail-navy-dark);
+}
+
+.portal-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 14px;
+  background-color: #ffffff;
+  color: var(--rail-navy);
+  border: 1px solid var(--rail-navy);
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.portal-btn-outline:hover {
+  background-color: var(--rail-info-bg);
+}
+
+.portal-card {
+  background-color: var(--rail-surface);
+  border: 1px solid var(--rail-border);
+  border-radius: 3px;
+}
