@@ -66,7 +66,10 @@ async function ReviewLoader({ searchParams }: ReviewPageProps) {
     );
   }
 
-  return <ReviewJourneyClient booking={validation.booking} />;
+  const draftRefRaw = raw.draftRef;
+  const draftRef = Array.isArray(draftRefRaw) ? draftRefRaw[0] : draftRefRaw;
+
+  return <ReviewJourneyClient booking={validation.booking} draftRef={draftRef} />;
 }
 
 export default function ReviewPage({ searchParams }: ReviewPageProps) {

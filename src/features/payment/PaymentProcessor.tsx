@@ -12,7 +12,6 @@ import {
 import {
   createClientIdempotencyKey,
   PAYMENT_METHODS,
-  saveConfirmedBookingToSession,
 } from "@/services/paymentService";
 import type { PassengerDraft, ValidatedBookingContext } from "@/types/booking";
 import type {
@@ -30,6 +29,7 @@ const DRAFT_STORAGE_PREFIX = "railbook_pax_draft_v1_";
 
 interface PaymentProcessorProps {
   booking: ValidatedBookingContext;
+  draftRef?: string;
 }
 
 type DraftReadState =
@@ -80,7 +80,10 @@ function subscribeStorage(callback: () => void): () => void {
   return () => window.removeEventListener("storage", callback);
 }
 
-export function PaymentProcessor({ booking }: PaymentProcessorProps) {
+export function PaymentProcessor({
+  booking,
+  draftRef,
+}: PaymentProcessorProps) {
   const router = useRouter();
   const { user } = useDemoAuth();
 
@@ -95,8 +98,11 @@ export function PaymentProcessor({ booking }: PaymentProcessorProps) {
     preferences: booking.searchPreferences,
   });
 
-  const reviewUrl = `/booking/review?${bookingQs}`;
-  const passengersUrl = `/booking/passengers?${bookingQs}`;
+  const draftSuffix = draftRef
+    ? `&draftRef=${encodeURIComponent(draftRef)}`
+    : "";
+  const reviewUrl = `/booking/review?${bookingQs}${draftSuffix}`;
+  const passengersUrl = `/booking/passengers?${bookingQs}${draftSuffix}`;
 
   const draftState = useSyncExternalStore<DraftReadState>(
     subscribeStorage,
@@ -143,12 +149,21 @@ export function PaymentProcessor({ booking }: PaymentProcessorProps) {
 
   async function handleSimulate(outcome: PaymentSimulationOutcome) {
     if (draftState.status !== "ok" || inFlightRef.current) return;
+    if (!draftRef) {
+      setErrorMessage(
+        "Missing server draft reference. Please return to Passenger Details and save again."
+      );
+      setUiState("FAILED");
+      return;
+    }
+
     inFlightRef.current = true;
     setUiState("PROCESSING");
     setErrorMessage(null);
 
     const payload: DemoPaymentRequest = {
       idempotencyKey: idempotencyKeyRef.current,
+      draftRef,
       method: selectedMethod,
       subOption: selectedSubOption,
       outcome,
@@ -160,12 +175,6 @@ export function PaymentProcessor({ booking }: PaymentProcessorProps) {
         travelClass: booking.classCode,
         quota: booking.quota,
         preferences: booking.searchPreferences,
-      },
-      draft: {
-        passengers: draftState.draft.passengers,
-        contact: draftState.draft.contact,
-        gst: draftState.draft.gst,
-        reservationPreferences: draftState.draft.reservationPreferences,
       },
     };
 
@@ -186,8 +195,7 @@ export function PaymentProcessor({ booking }: PaymentProcessorProps) {
         return;
       }
 
-      if (data.status === "SUCCESS" && data.bookingRecord && data.bookingRef) {
-        saveConfirmedBookingToSession(data.bookingRecord);
+      if (data.status === "SUCCESS" && data.bookingRef) {
         setUiState("SUCCESS");
         router.push(
           `/booking/confirmation?ref=${encodeURIComponent(data.bookingRef)}`

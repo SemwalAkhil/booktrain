@@ -26,6 +26,7 @@ const DRAFT_STORAGE_PREFIX = "railbook_pax_draft_v1_";
 
 interface ReviewJourneyClientProps {
   booking: ValidatedBookingContext;
+  draftRef?: string;
 }
 
 type DraftReadState =
@@ -86,7 +87,10 @@ function getGenderLabel(code: string): string {
   return GENDER_OPTIONS.find((opt) => opt.value === code)?.label ?? code;
 }
 
-export function ReviewJourneyClient({ booking }: ReviewJourneyClientProps) {
+export function ReviewJourneyClient({
+  booking,
+  draftRef,
+}: ReviewJourneyClientProps) {
   const { user } = useDemoAuth();
 
   const bookingKey = `${booking.trainNumber}_${booking.fromCode}_${booking.toCode}_${booking.date}_${booking.classCode}_${booking.quota}`;
@@ -100,7 +104,10 @@ export function ReviewJourneyClient({ booking }: ReviewJourneyClientProps) {
     preferences: booking.searchPreferences,
   });
 
-  const backToPassengersUrl = `/booking/passengers?${bookingQs}`;
+  const draftSuffix = draftRef
+    ? `&draftRef=${encodeURIComponent(draftRef)}`
+    : "";
+  const backToPassengersUrl = `/booking/passengers?${bookingQs}${draftSuffix}`;
   const modifyJourneyUrl = buildTrainSearchUrl({
     from: booking.fromCode,
     to: booking.toCode,
@@ -109,7 +116,7 @@ export function ReviewJourneyClient({ booking }: ReviewJourneyClientProps) {
     quota: booking.quota,
     preferences: booking.searchPreferences,
   });
-  const paymentUrl = `/booking/payment?${bookingQs}`;
+  const paymentUrl = `/booking/payment?${bookingQs}${draftSuffix}`;
 
   const draftState = useSyncExternalStore<DraftReadState>(
     subscribeStorage,

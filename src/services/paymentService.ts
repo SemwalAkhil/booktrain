@@ -1,7 +1,4 @@
-import type {
-  DemoBookingRecord,
-  PaymentMethodCategory,
-} from "@/types/payment";
+import type { PaymentMethodCategory } from "@/types/payment";
 
 export interface PaymentMethodMeta {
   code: PaymentMethodCategory;
@@ -43,26 +40,8 @@ export const PAYMENT_METHODS: readonly PaymentMethodMeta[] = [
   },
 ];
 
-export const CONFIRMED_BOOKINGS_STORAGE_KEY = "railbook_confirmed_bookings_v1";
-
 export function getPaymentMethodLabel(code: PaymentMethodCategory): string {
   return PAYMENT_METHODS.find((m) => m.code === code)?.label ?? code;
-}
-
-export function saveConfirmedBookingToSession(record: DemoBookingRecord): void {
-  if (typeof window === "undefined") return;
-  try {
-    const raw = window.sessionStorage.getItem(CONFIRMED_BOOKINGS_STORAGE_KEY);
-    const existing: DemoBookingRecord[] = raw ? JSON.parse(raw) : [];
-    const filtered = existing.filter((b) => b.bookingRef !== record.bookingRef);
-    const next = [record, ...filtered];
-    window.sessionStorage.setItem(
-      CONFIRMED_BOOKINGS_STORAGE_KEY,
-      JSON.stringify(next)
-    );
-  } catch {
-    // ignore storage errors in restricted environments
-  }
 }
 
 export function createClientIdempotencyKey(): string {

@@ -24,8 +24,13 @@ export type PaymentUiState =
   | "FAILED"
   | "CANCELLED";
 
+/**
+ * Payment requests reference a server-stored draft via `draftRef` and NEVER
+ * supply authoritative passenger, contact, GST, or fare data from the client.
+ */
 export interface DemoPaymentRequest {
   idempotencyKey: string;
+  draftRef: string;
   method: PaymentMethodCategory;
   subOption: string;
   outcome: PaymentSimulationOutcome;
@@ -37,12 +42,6 @@ export interface DemoPaymentRequest {
     travelClass: BookableClassCode;
     quota: QuotaCode;
     preferences: SearchPreferences;
-  };
-  draft: {
-    passengers: Passenger[];
-    contact: ContactDetails;
-    gst: GstDetails;
-    reservationPreferences: ReservationPreferences;
   };
 }
 
@@ -70,7 +69,6 @@ export interface DemoPaymentResponse {
   pnr?: string;
   message: string;
   fare?: FareBreakdown;
-  bookingRecord?: DemoBookingRecord;
   errors?: string[];
   duplicate?: boolean;
 }

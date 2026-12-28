@@ -67,7 +67,10 @@ async function PaymentLoader({ searchParams }: PaymentPageProps) {
     );
   }
 
-  return <PaymentProcessor booking={validation.booking} />;
+  const draftRefRaw = raw.draftRef;
+  const draftRef = Array.isArray(draftRefRaw) ? draftRefRaw[0] : draftRefRaw;
+
+  return <PaymentProcessor booking={validation.booking} draftRef={draftRef} />;
 }
 
 export default function PaymentPage({ searchParams }: PaymentPageProps) {

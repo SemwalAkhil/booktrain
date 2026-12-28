@@ -133,6 +133,7 @@ export function PassengerDetailsClient({
     passengers: {},
   });
   const [draftSavedNote, setDraftSavedNote] = useState<string | null>(null);
+  const [isSavingDraft, setIsSavingDraft] = useState<boolean>(false);
 
   const fare = useMemo(
     () =>
@@ -208,7 +209,7 @@ export function PassengerDetailsClient({
     persistDraft(next, contact, gst, reservationPrefs);
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const result = validatePassengerDraft(passengers, contact, gst);
     if (!result.isValid) {
@@ -218,7 +219,74 @@ export function PassengerDetailsClient({
 
     setFormErrors({ passengers: {} });
     persistDraft(passengers, contact, gst, reservationPrefs);
-    router.push(`/booking/review?${bookingQs}`);
+    setIsSavingDraft(true);
+
+    try {
+      const existingRef =
+        typeof window !== "undefined"
+          ? window.sessionStorage.getItem(`${DRAFT_STORAGE_PREFIX}ref_${bookingKey}`) ??
+            undefined
+          : undefined;
+
+      const res = await fetch("/api/demo-drafts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          draftRef: existingRef,
+          booking: {
+            trainNumber: booking.trainNumber,
+            from: booking.fromCode,
+            to: booking.toCode,
+            date: booking.date,
+            travelClass: booking.classCode,
+            quota: booking.quota,
+            preferences: booking.searchPreferences,
+          },
+          draft: {
+            passengers,
+            contact,
+            gst,
+            reservationPreferences: reservationPrefs,
+          },
+        }),
+      });
+      const data = (await res.json()) as {
+        ok: boolean;
+        draftRef?: string;
+        message?: string;
+      };
+
+      if (!res.ok || !data.ok || !data.draftRef) {
+        setFormErrors({
+          passengers: {},
+          general:
+            data.message ??
+            "Could not save passenger draft on the server. Please try again.",
+        });
+        return;
+      }
+
+      try {
+        window.sessionStorage.setItem(
+          `${DRAFT_STORAGE_PREFIX}ref_${bookingKey}`,
+          data.draftRef
+        );
+      } catch {
+        // ignore storage errors
+      }
+
+      router.push(
+        `/booking/review?${bookingQs}&draftRef=${encodeURIComponent(data.draftRef)}`
+      );
+    } catch {
+      setFormErrors({
+        passengers: {},
+        general:
+          "Network error while saving passenger draft to the server. Please retry.",
+      });
+    } finally {
+      setIsSavingDraft(false);
+    }
   }
 
   // Enforce demo authentication before allowing passenger entry
@@ -721,9 +789,10 @@ export function PassengerDetailsClient({
 
           <button
             type="submit"
-            className="portal-btn-primary h-[38px] cursor-pointer px-7 text-[13px] font-bold uppercase tracking-wide"
+            disabled={isSavingDraft}
+            className="portal-btn-primary h-[38px] cursor-pointer px-7 text-[13px] font-bold uppercase tracking-wide disabled:cursor-not-allowed disabled:opacity-70"
           >
-            Continue to Review →
+            {isSavingDraft ? "Saving Draft…" : "Continue to Review →"}
           </button>
         </div>
       </form>
