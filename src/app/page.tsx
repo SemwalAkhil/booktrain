@@ -1,30 +1,7 @@
+import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
-
-const SAMPLE_CLASSES = [
-  "All Classes",
-  "Anubhuti Class (EA)",
-  "AC First Class (1A)",
-  "Vistadome AC (EV)",
-  "Exec. Chair Car (EC)",
-  "AC 2 Tier (2A)",
-  "First Class (FC)",
-  "AC 3 Tier (3A)",
-  "AC 3 Economy (3E)",
-  "Sleeper (SL)",
-  "Second Sitting (2S)",
-  "AC Chair Car (CC)",
-];
-
-const SAMPLE_QUOTAS = [
-  "GENERAL",
-  "LADIES",
-  "LOWER BERTH/SR.CITIZEN",
-  "PERSON WITH DISABILITY",
-  "DUTY PASS",
-  "TATKAL",
-  "PREMIUM TATKAL",
-];
+import { TrainSearchForm } from "@/features/search/TrainSearchForm";
 
 interface ServiceShortcut {
   id: string;
@@ -132,9 +109,7 @@ const SERVICE_SHORTCUTS: ServiceShortcut[] = [
     id: "hill-railways",
     label: "HILL RAILWAYS",
     available: false,
-    icon: (
-      <ServiceIcon path="m8 3 4 8 5-5 5 15H2L8 3z" />
-    ),
+    icon: <ServiceIcon path="m8 3 4 8 5-5 5 15H2L8 3z" />,
   },
 ];
 
@@ -166,26 +141,25 @@ export default function HomePage() {
   return (
     <div className="w-full">
       {/* Photographic hero banner (~360px height) with left-aligned booking panel */}
-      <section className="relative w-full min-h-[360px] overflow-hidden border-b border-[#d5dbe5] bg-[#1a3161]">
-        <Image
-          src="/images/hero-train.jpg"
-          alt="Modern white and navy Indian passenger express train on an electrified railway viaduct"
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover object-[70%_center]"
-        />
-
-        {/* Readability overlay keeping train vivid on right while ensuring contrast for card and text */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-[linear-gradient(90deg,rgba(15,31,66,0.52)_0%,rgba(15,31,66,0.22)_46%,rgba(15,31,66,0.48)_100%)]"
-        />
+      <section className="relative w-full min-h-[360px] border-b border-[#d5dbe5] bg-[#1a3161]">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <Image
+            src="/images/hero-train.jpg"
+            alt="Modern white and navy Indian passenger express train on an electrified railway viaduct"
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover object-[70%_center]"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-[linear-gradient(90deg,rgba(15,31,66,0.52)_0%,rgba(15,31,66,0.22)_46%,rgba(15,31,66,0.48)_100%)]"
+          />
+        </div>
 
         <div className="relative z-10 mx-auto grid max-w-[1440px] grid-cols-[540px_1fr] items-center gap-8 px-6 py-5">
           {/* Left compact traditional BOOK TICKET panel */}
           <div className="w-[540px] rounded-[3px] border border-[#b8c2d3] bg-white shadow-[0_4px_14px_rgba(12,24,48,0.22)]">
-            {/* Compact header */}
             <div className="flex items-center justify-between border-b border-[#d5dbe5] bg-white px-5 py-2.5">
               <div className="flex items-center gap-2">
                 <span
@@ -203,202 +177,15 @@ export default function HomePage() {
               </span>
             </div>
 
-            {/* Compact two-column desktop booking grid */}
-            <form action="/trains" className="px-5 py-3.5">
-              <div className="grid grid-cols-[1fr_1fr] gap-x-4 gap-y-2.5">
-                {/* From Station */}
-                <div>
-                  <label
-                    htmlFor="from-station"
-                    className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-[#213d77]"
-                  >
-                    From
-                  </label>
-                  <div className="relative">
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#213d77]"
-                    >
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                      >
-                        <path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" />
-                        <circle cx="12" cy="10" r="2.5" />
-                      </svg>
-                    </span>
-                    <input
-                      id="from-station"
-                      name="from"
-                      type="text"
-                      defaultValue="NEW DELHI - NDLS"
-                      placeholder="From Station"
-                      className="portal-input h-[34px] pl-8 text-[12px] font-semibold text-[#213d77]"
-                    />
-                  </div>
+            <Suspense
+              fallback={
+                <div className="h-[296px] px-5 py-4 text-[12px] font-semibold text-[#5a6577]">
+                  Loading booking form…
                 </div>
-
-                {/* Journey Date */}
-                <div>
-                  <label
-                    htmlFor="journey-date"
-                    className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-[#213d77]"
-                  >
-                    DD/MM/YYYY *
-                  </label>
-                  <input
-                    id="journey-date"
-                    name="date"
-                    type="date"
-                    defaultValue="2027-01-15"
-                    className="portal-input h-[34px] text-[12px] font-semibold text-[#213d77]"
-                  />
-                </div>
-
-                {/* To Station */}
-                <div>
-                  <label
-                    htmlFor="to-station"
-                    className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-[#213d77]"
-                  >
-                    To
-                  </label>
-                  <div className="relative">
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#213d77]"
-                    >
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                      >
-                        <path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" />
-                        <circle cx="12" cy="10" r="2.5" />
-                      </svg>
-                    </span>
-                    <input
-                      id="to-station"
-                      name="to"
-                      type="text"
-                      defaultValue="MUMBAI CENTRAL - MMCT"
-                      placeholder="To Station"
-                      className="portal-input h-[34px] pl-8 text-[12px] font-semibold text-[#213d77]"
-                    />
-                  </div>
-                </div>
-
-                {/* Travel Class */}
-                <div>
-                  <label
-                    htmlFor="travel-class"
-                    className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-[#213d77]"
-                  >
-                    Class
-                  </label>
-                  <select
-                    id="travel-class"
-                    name="class"
-                    defaultValue="All Classes"
-                    className="portal-input h-[34px] text-[12px] font-semibold text-[#213d77]"
-                  >
-                    {SAMPLE_CLASSES.map((cls) => (
-                      <option key={cls} value={cls}>
-                        {cls}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Quota */}
-                <div>
-                  <label
-                    htmlFor="quota-select"
-                    className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-[#213d77]"
-                  >
-                    Quota
-                  </label>
-                  <select
-                    id="quota-select"
-                    name="quota"
-                    defaultValue="GENERAL"
-                    className="portal-input h-[34px] text-[12px] font-semibold text-[#213d77]"
-                  >
-                    {SAMPLE_QUOTAS.map((q) => (
-                      <option key={q} value={q}>
-                        {q}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Station note box keeping two-column balance */}
-                <div className="flex items-end">
-                  <div className="w-full rounded-[3px] border border-[#d5dbe5] bg-[#f7f8fb] px-2.5 py-1.5 text-[11px] font-semibold leading-tight text-[#5a6577]">
-                    Sample UI inputs — train search logic is added in Phase 2B
-                  </div>
-                </div>
-              </div>
-
-              {/* Compact concession & booking preference checkboxes */}
-              <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-[#e5e9f0] pt-2.5 text-[12px] font-semibold text-[#213d77]">
-                <label className="flex cursor-pointer items-center gap-2">
-                  <input
-                    type="checkbox"
-                    name="disability"
-                    className="h-3.5 w-3.5 accent-[#213d77]"
-                  />
-                  <span>Person With Disability Concession</span>
-                </label>
-                <label className="flex cursor-pointer items-center gap-2">
-                  <input
-                    type="checkbox"
-                    name="flexibleDate"
-                    className="h-3.5 w-3.5 accent-[#213d77]"
-                  />
-                  <span>Flexible With Date</span>
-                </label>
-                <label className="flex cursor-pointer items-center gap-2">
-                  <input
-                    type="checkbox"
-                    name="availableBerth"
-                    className="h-3.5 w-3.5 accent-[#213d77]"
-                  />
-                  <span>Train with Available Berth</span>
-                </label>
-                <label className="flex cursor-pointer items-center gap-2">
-                  <input
-                    type="checkbox"
-                    name="railwayPass"
-                    className="h-3.5 w-3.5 accent-[#213d77]"
-                  />
-                  <span>Railway Pass Concession</span>
-                </label>
-              </div>
-
-              {/* Compact rectangular action row */}
-              <div className="mt-3 flex items-center justify-between gap-3 pt-1">
-                <button
-                  type="submit"
-                  className="portal-btn-primary h-[36px] min-w-[140px] px-7 text-[13px] font-bold uppercase tracking-wide"
-                >
-                  Search
-                </button>
-                <Link
-                  href="/my-bookings"
-                  className="portal-btn-navy h-[34px] px-4 text-[11px] uppercase tracking-wide"
-                >
-                  View My Bookings
-                </Link>
-              </div>
-            </form>
+              }
+            >
+              <TrainSearchForm />
+            </Suspense>
           </div>
 
           {/* Right hero headline */}
