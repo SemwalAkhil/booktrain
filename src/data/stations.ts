@@ -57,6 +57,22 @@ export const STATIONS: readonly Station[] = [
   { code: "GHY", name: "Guwahati", city: "Guwahati", state: "Assam" },
 ];
 
+/**
+ * Priority station codes for the three supported demonstration routes:
+ * NDLS -> GZB, CDG -> KPD, KPD -> CDG.
+ */
+export const DEMO_ORIGIN_PRIORITY_CODES: readonly string[] = [
+  "NDLS",
+  "CDG",
+  "KPD",
+];
+
+export const DEMO_DESTINATION_PRIORITY_CODES: readonly string[] = [
+  "GZB",
+  "KPD",
+  "CDG",
+];
+
 export function findStationByCode(code: string | null | undefined): Station | undefined {
   if (!code) return undefined;
   const normalized = code.trim().toUpperCase();
@@ -67,11 +83,39 @@ export function formatStationLabel(station: Station): string {
   return `${station.name} - ${station.code}`;
 }
 
-export function searchStations(query: string, limit = 8): Station[] {
+export function getPrioritizedStations(
+  priorityCodes: readonly string[] = [],
+  limit = 8
+): Station[] {
+  const seen = new Set<string>();
+  const prioritized: Station[] = [];
+
+  for (const code of priorityCodes) {
+    const station = findStationByCode(code);
+    if (station && !seen.has(station.code)) {
+      seen.add(station.code);
+      prioritized.push(station);
+    }
+  }
+
+  const remaining = STATIONS.filter((station) => !seen.has(station.code));
+  return [...prioritized, ...remaining].slice(0, limit);
+}
+
+export function searchStations(
+  query: string,
+  limit = 8,
+  priorityCodes: readonly string[] = []
+): Station[] {
   const trimmed = query.trim().toLowerCase();
   if (!trimmed) {
-    return STATIONS.slice(0, limit);
+    return getPrioritizedStations(priorityCodes, limit);
   }
+
+  const priorityRank = new Map<string, number>();
+  priorityCodes.forEach((code, index) => {
+    priorityRank.set(code.toUpperCase(), priorityCodes.length - index);
+  });
 
   const scored = STATIONS.map((station) => {
     const code = station.code.toLowerCase();
@@ -87,6 +131,12 @@ export function searchStations(query: string, limit = 8): Station[] {
     else if (code.includes(trimmed)) score = 50;
     else if (city.includes(trimmed)) score = 40;
     else if (name.includes(trimmed) || formatted.includes(trimmed)) score = 30;
+
+    // Slight tie-breaker boost for stations on supported demo routes
+    if (score > 0) {
+      const rank = priorityRank.get(station.code) ?? 0;
+      score += rank * 2;
+    }
 
     return { station, score };
   })

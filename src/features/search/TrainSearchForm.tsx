@@ -4,7 +4,12 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { QUOTA_OPTIONS, TRAVEL_CLASS_OPTIONS } from "@/data/searchOptions";
-import { findStationByCode, formatStationLabel } from "@/data/stations";
+import {
+  DEMO_DESTINATION_PRIORITY_CODES,
+  DEMO_ORIGIN_PRIORITY_CODES,
+  findStationByCode,
+  formatStationLabel,
+} from "@/data/stations";
 import {
   buildTrainSearchUrl,
   formatDisplayDate,
@@ -23,7 +28,7 @@ import type {
 import { StationAutocomplete } from "./StationAutocomplete";
 
 const DEFAULT_FROM = findStationByCode("NDLS")!;
-const DEFAULT_TO = findStationByCode("MMCT")!;
+const DEFAULT_TO = findStationByCode("GZB")!;
 
 export function TrainSearchForm() {
   const router = useRouter();
@@ -148,6 +153,7 @@ export function TrainSearchForm() {
           placeholder="Search city, name, or code"
           textValue={fromText}
           selectedCode={fromCode}
+          priorityCodes={DEMO_ORIGIN_PRIORITY_CODES}
           error={errors.from}
           onTextChange={handleFromTextChange}
           onSelectStation={handleSelectFrom}
@@ -200,6 +206,7 @@ export function TrainSearchForm() {
                 placeholder="Search city, name, or code"
                 textValue={toText}
                 selectedCode={toCode}
+                priorityCodes={DEMO_DESTINATION_PRIORITY_CODES}
                 error={errors.to}
                 onTextChange={handleToTextChange}
                 onSelectStation={handleSelectTo}

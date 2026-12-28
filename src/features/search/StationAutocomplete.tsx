@@ -11,6 +11,7 @@ interface StationAutocompleteProps {
   placeholder: string;
   textValue: string;
   selectedCode: string | null;
+  priorityCodes?: readonly string[];
   error?: string;
   onTextChange: (value: string) => void;
   onSelectStation: (station: Station) => void;
@@ -23,6 +24,7 @@ export function StationAutocomplete({
   placeholder,
   textValue,
   selectedCode,
+  priorityCodes,
   error,
   onTextChange,
   onSelectStation,
@@ -33,9 +35,11 @@ export function StationAutocomplete({
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
   const suggestions = useMemo(() => {
-    const query = selectedCode ? textValue.split(" - ")[0] : textValue;
-    return searchStations(query, 8);
-  }, [textValue, selectedCode]);
+    // When a station is already selected and the user opens the dropdown, show
+    // prioritized demo stations first instead of filtering down to the single value.
+    const query = selectedCode ? "" : textValue;
+    return searchStations(query, 8, priorityCodes);
+  }, [textValue, selectedCode, priorityCodes]);
 
   useEffect(() => {
     function handleOutsideClick(event: MouseEvent) {
